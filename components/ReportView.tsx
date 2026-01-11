@@ -2,8 +2,9 @@
 import React, { useState, useMemo } from 'react';
 import { Employee, ValidationState } from '../types';
 import { 
-  Users, ShieldCheck, Printer, Building2, Search, Landmark, CreditCard, Hash
+  Users, ShieldCheck, Printer, Building2, Search, Landmark, CreditCard, Hash, FileSpreadsheet, Download
 } from 'lucide-react';
+import * as XLSX from 'xlsx';
 
 interface Props {
   data: Employee[];
@@ -27,7 +28,7 @@ const ReportView: React.FC<Props> = ({ data, validation }) => {
   const stats = useMemo(() => {
     const locations = new Set(regionalEmployees.map(e => e.LOCATION)).size;
     const supervisors = regionalEmployees.filter(e => {
-      const p = e.POSITION.toLowerCase();
+      const p = e.POSITION?.toLowerCase() || '';
       return p.includes('supervisor') || p.includes('lead') || p.includes('manager');
     }).length;
     return { total: regionalEmployees.length, locations, supervisors };
@@ -42,6 +43,30 @@ const ReportView: React.FC<Props> = ({ data, validation }) => {
       emp["ID#"].toString().includes(s)
     );
   }, [regionalEmployees, searchTerm]);
+
+  const exportToExcel = () => {
+    // Prepare data for Excel
+    const excelData = regionalEmployees.map(emp => ({
+      "Employee ID": emp["EMP#"],
+      "Name (English)": emp["NAME (ENG)"],
+      "Name (Arabic)": emp["NAME (AR)"],
+      "Civil ID": emp["ID#"],
+      "Position": emp["POSITION"],
+      "Location": emp["LOCATION"],
+      "Company": emp["COMPANY"],
+      "Area/Region": emp.SourceSheet
+    }));
+
+    const worksheet = XLSX.utils.json_to_sheet(excelData);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, selectedRegion.substring(0, 31));
+
+    // Generate file name
+    const fileName = `${selectedRegion}_Report_${new Date().toISOString().split('T')[0]}.xlsx`;
+    
+    // Save file
+    XLSX.writeFile(workbook, fileName);
+  };
 
   return (
     <div className="space-y-6">
@@ -171,34 +196,45 @@ const ReportView: React.FC<Props> = ({ data, validation }) => {
       `}</style>
 
       {/* Screen controls */}
-      <div className="no-print bg-white p-6 rounded-[24px] shadow-sm border border-slate-200 flex flex-col md:flex-row justify-between items-center gap-4">
+      <div className="no-print bg-white p-6 rounded-[24px] shadow-sm border border-slate-200 flex flex-col xl:flex-row justify-between items-center gap-4">
         <div className="flex items-center gap-4">
           <div className="p-3 bg-teal-600 text-white rounded-xl shadow-lg">
             <Landmark size={24} />
           </div>
           <div>
             <h3 className="text-lg font-black text-slate-900">Regulatory Report Ledger</h3>
-            <p className="text-xs text-slate-500 font-bold uppercase tracking-widest">Region Optimized v4.5</p>
+            <p className="text-xs text-slate-500 font-bold uppercase tracking-widest">Excel & PDF Master v5.0</p>
           </div>
         </div>
         
-        <div className="flex items-center gap-3 w-full md:w-auto">
-          <div className="relative flex-grow">
+        <div className="flex flex-wrap items-center gap-3 w-full xl:w-auto">
+          <div className="relative flex-grow min-w-[200px]">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
             <input 
               type="text"
               placeholder="Search ID, Name or Emp#..."
-              className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-teal-500 outline-none"
+              className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-teal-500 outline-none font-bold"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
             />
           </div>
-          <button 
-            onClick={() => window.print()}
-            className="bg-teal-700 hover:bg-teal-900 text-white px-6 py-3 rounded-xl font-black text-sm flex items-center gap-2 shadow-xl transition-all"
-          >
-            <Printer size={18} /> Export Official PDF
-          </button>
+          
+          <div className="flex gap-2">
+            <button 
+              onClick={exportToExcel}
+              className="bg-slate-800 hover:bg-black text-white px-5 py-2.5 rounded-xl font-black text-sm flex items-center gap-2 shadow-lg transition-all active:scale-95 border border-slate-700"
+            >
+              <FileSpreadsheet size={18} className="text-teal-400" /> 
+              Excel
+            </button>
+            <button 
+              onClick={() => window.print()}
+              className="bg-teal-700 hover:bg-teal-900 text-white px-5 py-2.5 rounded-xl font-black text-sm flex items-center gap-2 shadow-lg transition-all active:scale-95"
+            >
+              <Printer size={18} /> 
+              PDF
+            </button>
+          </div>
         </div>
       </div>
 
@@ -260,9 +296,12 @@ const ReportView: React.FC<Props> = ({ data, validation }) => {
           </div>
 
           <section className="space-y-0.5">
-            <h2 className="text-[8.5pt] font-black uppercase tracking-tight flex items-center justify-between">
-              <span>DISTRIBUTION LEDGER - {selectedRegion}</span>
-            </h2>
+            <div className="flex justify-between items-end">
+              <h2 className="text-[8.5pt] font-black uppercase tracking-tight">
+                DISTRIBUTION LEDGER - {selectedRegion}
+              </h2>
+              <span className="no-print text-[10px] text-slate-400 font-bold mb-1">Total Records: {filteredData.length}</span>
+            </div>
             
             <div className="overflow-hidden border border-slate-200 rounded-lg print:border-slate-300">
               <table className="w-full">
@@ -285,7 +324,7 @@ const ReportView: React.FC<Props> = ({ data, validation }) => {
                         <div className="no-print text-[5pt] text-slate-400 font-medium">{emp["NAME (AR)"]}</div>
                       </td>
                       <td className="font-mono text-teal-700 font-black tracking-tighter">
-                        {emp["ID#"] || "2364276069"}
+                        {emp["ID#"]}
                       </td>
                       <td>{emp["POSITION"]}</td>
                       <td className="font-medium text-slate-600">
@@ -295,7 +334,7 @@ const ReportView: React.FC<Props> = ({ data, validation }) => {
                     </tr>
                   )) : (
                     <tr>
-                      <td colSpan={6} className="text-center py-4 text-slate-400 font-bold italic text-[6pt]">No data available for {selectedRegion}.</td>
+                      <td colSpan={6} className="text-center py-4 text-slate-400 font-bold italic text-[6pt]">No records match your criteria for {selectedRegion}.</td>
                     </tr>
                   )}
                 </tbody>
